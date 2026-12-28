@@ -3,7 +3,7 @@ name: iPhone
 on:
   push: { branches: [main], paths-ignore: ['**.md'] }
   workflow_dispatch:
-    inputs: { site: { description: Address of the site, default: https://www.goodvacancy.com } }
+    inputs: { site: { description: Address of the site, default: https://www.goodvacancy.com }, only: { description: 'Empty for everything, [photos] or [try] for just that', default: '' } }
 permissions: { contents: read }
 env: { TEST_RUNNER_SITE: "${{ inputs.site || 'https://www.goodvacancy.com' }}", TEST_RUNNER_OUT: '${{ github.workspace }}/out' }
 concurrency: { group: iphone, cancel-in-progress: true }
@@ -28,21 +28,21 @@ jobs:
           busy 14
           for i in $(seq 40); do IDLE=$(top -l 2 -n 0 | awk '/CPU usage/ {print int($7)}' | tail -1); [ "$IDLE" -gt 60 ] && break; [ $((i % 8)) = 0 ] && busy; sleep 12; done; busy 14
       - name: Walk Try
-        if: always() && env.UDID && !contains(github.event.head_commit.message, '[photos]')
+        if: always() && env.UDID && !contains(format('{0} {1}', github.event.head_commit.message, inputs.only), '[photos]')
         run: python3 -m http.server 8000 --bind 127.0.0.1 --directory try >/dev/null 2>&1 & ./walk.sh Try || e=1; kill $!; exit ${e:-0}
         timeout-minutes: 15
       # With [try] in the message of the last commit, only the page in try/ is walked, not the live site. With [photos], only the photos.
       # One Mac for all the walks: when GitHub is short of Macs, a job that finds none within 15 minutes is dropped.
       - name: Walk Front
-        if: always() && env.UDID && !contains(github.event.head_commit.message, '[try]') && !contains(github.event.head_commit.message, '[photos]')
+        if: always() && env.UDID && !contains(format('{0} {1}', github.event.head_commit.message, inputs.only), '[try]') && !contains(format('{0} {1}', github.event.head_commit.message, inputs.only), '[photos]')
         run: ./walk.sh Front
         timeout-minutes: 15
       - name: Walk Photos
-        if: always() && env.UDID && !contains(github.event.head_commit.message, '[try]')
+        if: always() && env.UDID && !contains(format('{0} {1}', github.event.head_commit.message, inputs.only), '[try]')
         run: ./walk.sh Photos
         timeout-minutes: 15
       - name: Walk Pay
-        if: always() && env.UDID && !contains(github.event.head_commit.message, '[try]') && !contains(github.event.head_commit.message, '[photos]')
+        if: always() && env.UDID && !contains(format('{0} {1}', github.event.head_commit.message, inputs.only), '[try]') && !contains(format('{0} {1}', github.event.head_commit.message, inputs.only), '[photos]')
         run: ./walk.sh Pay
         timeout-minutes: 15
       - uses: actions/upload-artifact@v4

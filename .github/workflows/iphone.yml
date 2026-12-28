@@ -1,7 +1,7 @@
 name: iPhone
 # A website in real Safari, on Apple's iPhone simulator. Macs are free here because this repository is public, so nothing private belongs in it.
 on:
-  push: { branches: [main] }
+  push: { branches: [main], paths-ignore: ['**.md'] }
   workflow_dispatch:
     inputs: { site: { description: Address of the site, default: https://www.goodvacancy.com } }
 permissions: { contents: read }
@@ -9,29 +9,32 @@ concurrency: { group: iphone, cancel-in-progress: true }
 jobs:
   iphone:
     name: ${{ matrix.part }}
-    strategy: { fail-fast: false, matrix: { part: [front, photos, pay] } }
+    strategy: { fail-fast: false, matrix: { part: [Front, Photos, Pay] } }
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Build the walk
+        run: |
+          sudo mdutil -a -i off >/dev/null || true
+          time xcodebuild build-for-testing -quiet -project iphone.xcodeproj -scheme walk -destination 'generic/platform=iOS Simulator' -derivedDataPath .dd ARCHS=arm64
       - name: Start an iPhone
-        # A phone that has just started is still busy with itself for a while, and Safari then never answers the driver ("timed out while connecting to a Safari instance").
-        # So: let the driver in, open Safari once on a page nobody counts, and give it a moment.
+        # A phone that has just started is busy with itself for minutes. A tap then lasts so long that Safari takes it for a long press.
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ios=sorted((k for k in d if 'iOS' in k and any(x['name']=='iPhone 17' for x in d[k])), key=lambda k: [int(n) for n in k.split('iOS-')[1].split('-')]); print(next(x['udid'] for x in d[ios[-1]] if x['name']=='iPhone 17'))")
-          echo "UDID=$UDID" >> "$GITHUB_ENV"; sudo safaridriver --enable; xcrun simctl boot "$UDID"; time xcrun simctl bootstatus "$UDID" -b | tail -1
-          for k in RemoteAutomationEnabled IsEnabled; do xcrun simctl spawn "$UDID" defaults write com.apple.WebInspector $k -bool true || true; done
-          # On the second try (December 28, 2026) the load was 217 on 3 processors, and a tap lasted so long that Safari took it for a long press.
-          for i in $(seq 40); do L=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ "$L" -lt 6 ] && break; sleep 15; done; uptime
-          for i in 1 2 3; do perl -e 'alarm 60; exec @ARGV' xcrun simctl openurl "$UDID" https://www.goodvacancy.com/robots.txt && break; echo "Safari didn't open, try $i"; sleep 10; done
-          for i in $(seq 20); do L=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ "$L" -lt 6 ] && break; sleep 10; done; uptime
+          echo "UDID=$UDID" >> "$GITHUB_ENV"; xcrun simctl boot "$UDID"; time xcrun simctl bootstatus "$UDID" -b | tail -1
+          # The tip about sliding over the keys sits on top of the keyboard the first time.
+          for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial DidShowGestureKeyboardIntroduction; do xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences $k -bool true || true; done
+          busy() { uptime; ps -Ao pcpu,comm -r | head -${1:-6}; top -l 2 -n 0 | grep 'CPU usage' | tail -1; }
+          busy 14
+          for i in $(seq 40); do IDLE=$(top -l 2 -n 0 | awk '/CPU usage/ {print int($7)}' | tail -1); [ "$IDLE" -gt 60 ] && break; [ $((i % 8)) = 0 ] && busy; sleep 12; done; busy 14
       - name: Walk through the site
-        run: python3 -u checks/iphone.py "$SITE"
-        env: { ONLY: '${{ matrix.part }}', SITE: "${{ inputs.site || 'https://www.goodvacancy.com' }}" }
-        timeout-minutes: 10
-      - name: The driver's own notes
-        if: failure()
-        run: tail -c 1500 checks/.run/iphone/driver.log; cat ~/Library/Logs/com.apple.WebDriver/* 2>/dev/null | tail -c 6000 || true
+        run: |
+          mkdir -p out
+          xcodebuild test-without-building -project iphone.xcodeproj -scheme walk -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath .dd -parallel-testing-enabled NO -only-testing:walk/Walk/test${{ matrix.part }} > out/xcodebuild.log 2>&1 && OK=1
+          cat out/*.txt 2>/dev/null | cut -c1-300 | head -90; uptime; [ -n "$OK" ] || { grep -v '^ *t = ' out/xcodebuild.log | tail -25; exit 1; }
+        env: { TEST_RUNNER_SITE: "${{ inputs.site || 'https://www.goodvacancy.com' }}", TEST_RUNNER_OUT: '${{ github.workspace }}/out' }
+        timeout-minutes: 18
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'iphone-${{ matrix.part }}', path: checks/.run/iphone, retention-days: 7, include-hidden-files: true }
+        with: { name: 'iphone-${{ matrix.part }}', path: out, retention-days: 7 }

@@ -27,7 +27,11 @@ jobs:
           busy() { uptime; ps -Ao pcpu,comm -r | head -${1:-6}; top -l 2 -n 0 | grep 'CPU usage' | tail -1; }
           busy 14
           for i in $(seq 40); do IDLE=$(top -l 2 -n 0 | awk '/CPU usage/ {print int($7)}' | tail -1); [ "$IDLE" -gt 60 ] && break; [ $((i % 8)) = 0 ] && busy; sleep 12; done; busy 14
-      # One Mac for all three walks: when GitHub is short of Macs, a job that finds none within 15 minutes is dropped.
+      - name: Walk Try
+        if: always() && env.UDID
+        run: python3 -m http.server 8000 --bind 127.0.0.1 --directory try >/dev/null 2>&1 & ./walk.sh Try || e=1; kill $!; exit ${e:-0}
+        timeout-minutes: 15
+      # One Mac for all the walks: when GitHub is short of Macs, a job that finds none within 15 minutes is dropped.
       - name: Walk Front
         if: always() && env.UDID
         run: ./walk.sh Front

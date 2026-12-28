@@ -36,8 +36,8 @@ final class Walk: XCTestCase {
 
     // MARK: Finding and pressing
 
-    func go(_ path: String) {
-        XCUIDevice.shared.system.open(URL(string: (setting["SITE"] ?? "https://www.goodvacancy.com") + path)!)
+    func go(_ path: String, on site: String? = nil) {
+        XCUIDevice.shared.system.open(URL(string: (site ?? setting["SITE"] ?? "https://www.goodvacancy.com") + path)!)
         _ = safari.wait(for: .runningForeground, timeout: 60)
         pause(3)
     }
@@ -93,15 +93,32 @@ final class Walk: XCTestCase {
     }
     func finish() { note(bad.isEmpty ? "Nothing found by machine. Now look at the pictures." : "\(bad.count) things need a look."); XCTAssert(bad.isEmpty, bad.joined(separator: "; ")) }
 
+    /// Safari's little menu (Copy, Look Up) over a word that got selected.
+    var selected: Int { safari.menuItems.count + safari.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Copy", "Look Up", "Select All"])).count }
+
     // MARK: The walks
+
+    /// A small page of its own (try/index.html), to see what Safari does with something before it's on the site.
+    func testTry() {
+        part = "try"; continueAfterFailure = true; go("/", on: "http://localhost:8000")
+        must(button("Hold these words").waitForExistence(timeout: 60), "the page is there"); pause(2); picture("page")
+        for words in ["Hold these words", "Press these words"] {
+            if let spot = reach(button(words)) { at(spot.x, spot.y).press(forDuration: 0.9); pause(1); note("a slow press on \(words): \(selected == 0 ? "nothing selected" : "a word is selected")"); picture(words.prefix(5).trimmingCharacters(in: .whitespaces).lowercased()) }
+            at(wide / 2, 130).tap(); pause(1)
+        }
+        for which in ["first", "second"] {
+            press(button("Open the " + which), "the " + which); pause(2); picture("dark-" + which)
+            press(button("Leave "), "leave the " + which); pause(1.5)
+        }
+        picture("after"); finish()
+    }
 
     func testFront() {
         start("front"); go("/")
         must(button("Find rooms").waitForExistence(timeout: 40), "the front page is there"); picture("front")
         // Some people press slowly. Safari then selects a word in a button, unless the page says its words aren't for selecting.
         if let spot = reach(button("Where to?")) {
-            at(spot.x, spot.y).press(forDuration: 0.9); pause(1); picture("slow-press")
-            let menu = safari.menuItems.count + safari.buttons.matching(NSPredicate(format: "label IN %@", ["Copy", "Look Up", "Select All"])).count
+            at(spot.x, spot.y).press(forDuration: 0.9); pause(1); picture("slow-press"); let menu = selected
             must(menu == 0, "a slow press on Where to? selects nothing", menu == 0 ? "" : "Copy and Look Up came up"); note("a slow press opens the search: \(button("Close").exists)")
         } else { must(false, "Where to? is there") }
         go("/")
@@ -156,7 +173,7 @@ final class Walk: XCTestCase {
         for hotel in 0..<3 where !held {
             go("/hotels/scottsdale-az" + trip)
             guard press(safari.links.matching(NSPredicate(format: "label BEGINSWITH 'See rooms'")).element(boundBy: hotel), "hotel \(hotel + 1)", wait: 60) else { continue }
-            guard press(button("See rates for"), "See rates", wait: 60) else { continue }
+            guard press(button("See rates"), "See rates", wait: 60) else { continue }
             let review = button("Review my stay"); guard review.waitForExistence(timeout: 20) else { must(false, "the rates open"); picture("no-rates"); continue }
             pause(1.5); picture("rates"); press(review, "Review my stay")
             let on = button("Continue "); guard on.waitForExistence(timeout: 60) else { note("hotel \(hotel + 1) held no room"); picture("no-room"); continue }

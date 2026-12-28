@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trying things in Safari</title>
+<style>body{margin:0;padding:20px;background:#fff;font:18px system-ui} body>button{display:block;width:100%;min-height:56px;margin:0 0 16px;font:inherit}
+.firm{-webkit-user-select:none;user-select:none}
+dialog{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;padding:12px;border:0;box-sizing:border-box;background:#06161b;color:#fff} dialog::backdrop{background:#06161b} dialog button{min-height:48px;font:inherit}
+:focus-visible{outline:4px solid orange} dialog:focus{outline:0}
+body:has(#two[open]){background:#06161b}</style>
+<h1>Trying things</h1>
+<button>Hold these words</button>
+<button class="firm">Press these words</button>
+<button onclick="one.showModal()">Open the first</button>
+<button onclick="two.showModal();two.focus()">Open the second</button>
+<p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p>
+<dialog id="one"><button>Inside one</button> <button onclick="one.close()">Leave one</button></dialog>
+<dialog id="two" tabindex="-1"><button>Inside two</button> <button onclick="two.close()">Leave two</button></dialog>
+</html>

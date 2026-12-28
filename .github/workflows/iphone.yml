@@ -5,13 +5,12 @@ on:
   workflow_dispatch:
     inputs: { site: { description: Address of the site, default: https://www.goodvacancy.com } }
 permissions: { contents: read }
+env: { TEST_RUNNER_SITE: "${{ inputs.site || 'https://www.goodvacancy.com' }}", TEST_RUNNER_OUT: '${{ github.workspace }}/out' }
 concurrency: { group: iphone, cancel-in-progress: true }
 jobs:
   iphone:
-    name: ${{ matrix.part }}
-    strategy: { fail-fast: false, matrix: { part: [Front, Photos, Pay] } }
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Build the walk
@@ -28,13 +27,19 @@ jobs:
           busy() { uptime; ps -Ao pcpu,comm -r | head -${1:-6}; top -l 2 -n 0 | grep 'CPU usage' | tail -1; }
           busy 14
           for i in $(seq 40); do IDLE=$(top -l 2 -n 0 | awk '/CPU usage/ {print int($7)}' | tail -1); [ "$IDLE" -gt 60 ] && break; [ $((i % 8)) = 0 ] && busy; sleep 12; done; busy 14
-      - name: Walk through the site
-        run: |
-          mkdir -p out
-          xcodebuild test-without-building -project iphone.xcodeproj -scheme walk -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath .dd -parallel-testing-enabled NO -only-testing:walk/Walk/test${{ matrix.part }} > out/xcodebuild.log 2>&1 && OK=1
-          cat out/*.txt 2>/dev/null | cut -c1-300 | head -90; uptime; [ -n "$OK" ] || { grep -v '^ *t = ' out/xcodebuild.log | tail -25; exit 1; }
-        env: { TEST_RUNNER_SITE: "${{ inputs.site || 'https://www.goodvacancy.com' }}", TEST_RUNNER_OUT: '${{ github.workspace }}/out' }
-        timeout-minutes: 18
+      # One Mac for all three walks: when GitHub is short of Macs, a job that finds none within 15 minutes is dropped.
+      - name: Walk Front
+        if: always() && env.UDID
+        run: ./walk.sh Front
+        timeout-minutes: 15
+      - name: Walk Photos
+        if: always() && env.UDID
+        run: ./walk.sh Photos
+        timeout-minutes: 15
+      - name: Walk Pay
+        if: always() && env.UDID
+        run: ./walk.sh Pay
+        timeout-minutes: 15
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'iphone-${{ matrix.part }}', path: out, retention-days: 7 }
+        with: { name: iphone, path: out, retention-days: 7 }

@@ -36,6 +36,8 @@ final class Walk: XCTestCase {
 
     // MARK: Finding and pressing
 
+    func name(_ thing: XCUIElement) -> String { (try? thing.snapshot())?.label ?? "nothing" }
+
     func go(_ path: String, on site: String? = nil) {
         XCUIDevice.shared.system.open(URL(string: (site ?? setting["SITE"] ?? "https://www.goodvacancy.com") + path)!)
         _ = safari.wait(for: .runningForeground, timeout: 60)
@@ -45,9 +47,9 @@ final class Walk: XCTestCase {
     func find(_ kind: XCUIElement.ElementType, _ format: String, _ words: String) -> XCUIElement {
         safari.descendants(matching: kind).matching(NSPredicate(format: "label " + format + " %@", words)).firstMatch
     }
-    /// A button that opens something, or that stays pressed, isn't a "button" to the phone. So this takes anything that isn't plain text or a box around things.
+    /// A button that opens something, or that stays pressed, isn't a "button" to the phone but an "other". So this takes anything that isn't plain text, a picture or a box to type in.
     func button(_ words: String) -> XCUIElement {
-        let not = [XCUIElement.ElementType.staticText, .other, .group, .image, .webView, .textField].map { NSNumber(value: $0.rawValue) }
+        let not = [XCUIElement.ElementType.staticText, .image, .webView, .textField].map { NSNumber(value: $0.rawValue) }
         return safari.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (elementType IN %@)", words, not)).firstMatch
     }
     /// Where it is, or nothing when it has just gone. Asking the thing itself then ends the whole walk.
@@ -77,7 +79,7 @@ final class Walk: XCTestCase {
         guard thing.waitForExistence(timeout: wait) else { must(false, "\(what) is there"); tree("missing-\(pictures)"); picture("missing"); return false }
         // The one button nobody may press here.
         guard let label = (try? thing.snapshot())?.label.lowercased() else { must(false, "\(what) stays there"); return false }
-        guard !label.hasPrefix("pay") && !label.contains("place order") else { must(false, "\(what) looks like the pay button, so it wasn't pressed", label); return false }
+        guard label == "continue to payment" || !(label.contains("pay") || label.contains("place order") || label.contains("book now")) else { must(false, "\(what) looks like the pay button, so it wasn't pressed", label); return false }
         guard let spot = reach(thing) else { must(false, "\(what) stays there"); return false }
         at(spot.x, spot.y).tap()
         return true
@@ -102,13 +104,22 @@ final class Walk: XCTestCase {
     func testTry() {
         part = "try"; continueAfterFailure = true; go("/", on: "http://localhost:8000")
         must(button("Hold these words").waitForExistence(timeout: 60), "the page is there"); pause(2); picture("page")
-        for words in ["Hold these words", "Press these words"] {
-            if let spot = reach(button(words)) { at(spot.x, spot.y).press(forDuration: 0.9); pause(1); note("a slow press on \(words): \(selected == 0 ? "nothing selected" : "a word is selected")"); picture(words.prefix(5).trimmingCharacters(in: .whitespaces).lowercased()) }
-            at(wide / 2, 130).tap(); pause(1)
+        // The first is a plain button, in the second the words can't be selected.
+        for words in ["Hold on", "Press on"] {
+            if let spot = reach(button(words)) { at(spot.x, spot.y).press(forDuration: 0.9); pause(1); note("a slow press: \(selected == 0 ? "nothing selected" : "a word is selected"), the button now says \(name(button(words)))"); picture(words == "Hold on" ? "hold" : "press") }
+            at(wide / 2, 90).tap(); pause(1)
+            if let spot = reach(button(words)) { at(spot.x, spot.y).tap(); pause(1); note("a tap: the button now says \(name(button(words)))") }
         }
-        for which in ["first", "second"] {
-            press(button("Open the " + which), "the " + which); pause(2); picture("dark-" + which)
-            press(button("Leave "), "leave the " + which); pause(1.5)
+        for which in ["one", "two", "three", "four"] {
+            press(button("Open " + which), which); press(button("Go on to " + which), "the dark one"); pause(2); picture("dark-" + which)
+            if which == "one" || which == "four" {
+                let photo = find(.image, "BEGINSWITH", "Stripes " + which)
+                photo.pinch(withScale: 2.5, velocity: 3); pause(1.5); picture("open-" + which); note("after a pinch open the way out is at \(box(button("Leave " + which)).map { "\($0)" } ?? "nowhere")")
+                drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); note("after a drag down it's at \(box(button("Leave " + which)).map { "\($0)" } ?? "nowhere")"); picture("dragged-" + which)
+                find(.any, "BEGINSWITH", "Photo " + which).pinch(withScale: 0.3, velocity: -3); pause(1.5); picture("shut-" + which); note("after a pinch shut it's at \(box(button("Leave " + which)).map { "\($0)" } ?? "nowhere")")
+                if button("Leave " + which).exists == false { go("/", on: "http://localhost:8000"); continue }
+            }
+            press(button("Leave " + which), "leave " + which); pause(1.5)
         }
         picture("after"); finish()
     }
@@ -157,12 +168,18 @@ final class Walk: XCTestCase {
         at(wide * 0.5, tall * 0.5).tap(); must(near.waitForExistence(timeout: 10), "a tap shows the whole photo again"); pause(1); picture("whole")
         drag(wide * 0.85, tall * 0.5, wide * 0.15, tall * 0.5, fast: true); pause(1.5); picture("next")
         at(wide * 0.5, tall * 0.5).tap(); must(out.waitForExistence(timeout: 10), "a tap on that one zooms in"); pause(1); picture("next-zoomed")
-        // Two fingers make Safari enlarge the whole page. Closing them again too far opens Safari's list of tabs, so this stops short of that.
-        safari.pinch(withScale: 2, velocity: 2); pause(1.5); picture("pinched-open"); safari.pinch(withScale: 0.6, velocity: -1); pause(1.5); picture("pinched-shut")
-        let tabs = button("Done"); if tabs.exists && !out.exists { press(tabs, "back from the list of tabs"); pause(1.5); picture("back-from-tabs") }
         press(button("Close"), "the cross on the big photo"); pause(1.5); must(sets.exists && !out.exists && !near.exists, "it goes back to all the photos"); picture("closed")
         press(button("Close"), "the cross on all the photos"); pause(1.5); must(any.exists, "and that goes back to the hotel")
         let was = box(any)?.minY ?? 0; drag(wide / 2, tall * 0.75, wide / 2, tall * 0.4); pause(1); must(abs((box(any)?.minY ?? -999) - was) > 50, "the page can be scrolled again"); picture("hotel-after")
+        // Last, because it can leave the walk stuck: two fingers on a big photo. The cross has to stay in reach.
+        go("/hotels/scottsdale-az" + trip); press(find(.link, "BEGINSWITH", "See rooms"), "the first hotel again", wait: 60); _ = any.waitForExistence(timeout: 30); pause(3)
+        at(wide * 0.4, strip.midY).tap(); _ = sets.waitForExistence(timeout: 20); pause(1.5); at(wide * 0.5, tall * 0.62).tap(); _ = out.waitForExistence(timeout: 20); pause(1)
+        at(wide * 0.5, tall * 0.5).tap(); _ = near.waitForExistence(timeout: 10); pause(1)
+        let whole = find(.any, "BEGINSWITH", "Photos of"), cross = { self.box(self.button("Close")).map { "\($0)" } ?? "nowhere" }
+        if whole.exists { whole.pinch(withScale: 2, velocity: 2) } else { safari.webViews.firstMatch.pinch(withScale: 2, velocity: 2) }
+        pause(1.5); picture("pinched-open"); note("the cross is at " + cross()); must((box(button("Close"))).map { $0.minX > 0 && $0.maxX <= wide && $0.minY > 0 } ?? false, "the cross stays in sight after a pinch")
+        drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); picture("pinched-dragged"); note("after a drag down the cross is at " + cross())
+        if whole.exists { whole.pinch(withScale: 0.3, velocity: -3) }; pause(1.5); picture("pinched-shut"); note("after a pinch shut the cross is at " + cross())
         finish()
     }
 
@@ -192,7 +209,7 @@ final class Walk: XCTestCase {
         let agree = safari.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'I agree to the'")).firstMatch
         if agree.waitForExistence(timeout: 10) { if let spot = reach(agree), let place = box(agree) { at(place.minX + 12, spot.y).tap() }; pause(1); note("the box after a tap: \((try? agree.snapshot())?.value ?? "")") } else { must(false, "the box to agree is there"); tree("agree") }
         picture("filled"); press(button("Continue to payment"), "Continue to payment")
-        let pay = button("Pay "), card = safari.textFields.matching(NSPredicate(format: "label CONTAINS[c] 'card number'")).firstMatch
+        let pay = button("Book and pay"), card = safari.textFields.matching(NSPredicate(format: "label CONTAINS[c] 'card number'")).firstMatch
         let there = pay.waitForExistence(timeout: 90); must(there, "the payment screen is there"); pause(5); picture("payment"); tree("payment")
         guard there else { return finish() }
         for i in 1...3 { drag(wide / 2, tall * 0.7, wide / 2, tall * 0.35); pause(1); picture("payment-\(i)") }

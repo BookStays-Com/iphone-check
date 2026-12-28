@@ -114,6 +114,13 @@ final class Walk: XCTestCase {
             press(button("Open " + which), which); if which != "five" { pause(1.5); picture("light-" + which); press(button("Go on to " + which), "the dark one") }; pause(2); picture("dark-" + which)
             press(button("Leave " + which), "leave " + which); pause(1.5); picture("left-" + which)
         }
+        for which in ["seven", "eight"] {
+            press(button("Open " + which), which); pause(1.5); let out = { self.box(self.button("Leave " + which)).map { "\($0)" } ?? "nowhere" }
+            find(.image, "BEGINSWITH", "Stripes " + which).pinch(withScale: 2, velocity: 2); pause(1.5); picture("pinched-" + which); note("after a pinch the way out is at " + out())
+            for i in 1...3 { drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); note("after drag \(i) down it's at " + out()) }
+            drag(wide * 0.8, tall * 0.5, wide * 0.2, tall * 0.5); pause(1); note("after a drag to the side it's at " + out()); picture("dragged-" + which)
+            go("/", on: "http://localhost:8000"); _ = button("Hold on").waitForExistence(timeout: 30); pause(2)
+        }
         picture("after"); finish()
     }
 

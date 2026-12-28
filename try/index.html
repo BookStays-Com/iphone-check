@@ -7,26 +7,32 @@ dialog{width:100%;max-width:none;height:100%;height:100dvh;max-height:none;margi
 .dark{background:#06161b;color:#fff} .dark[open]{display:flex;flex-direction:column} .dark::backdrop{background:#06161b} .bar{display:flex;align-items:center;padding:6px 8px 6px 20px} .bar p{margin:0 auto 0 0}
 :focus-visible{outline:4px solid orange;outline-offset:-4px} dialog:focus{outline:0}
 .photo{flex:1;min-height:0;overflow:auto;display:flex} .photo>div{flex:none;width:100%;height:260px;margin:auto;background:repeating-linear-gradient(45deg,#c96,#c96 20px,#963 20px,#963 40px)}
-body:has(#two .dark[open]){background:#06161b}
-.light:has(>.dark[open]).follow{background:#06161b}
+/* three: the light window can't be seen while the dark one is open, and the dark one inside it still can */
+#three:has(.dark[open]){visibility:hidden;background:none} #three .dark{visibility:visible}
+body:has(#six-dark[open]) #six{visibility:hidden}
 #four .dark{touch-action:pan-x pan-y}</style>
 <header>Trying things</header>
 <main>
 <button type="button" id="soft"><b>Hold on</b><span>Words in a button</span></button>
 <button type="button" id="firm" class="firm"><b>Press on</b><span>Words in a button</span></button>
 <button type="button" onclick="show('one')">Open one: as it was</button>
-<button type="button" onclick="show('two')">Open two: the page turns dark</button>
-<button type="button" onclick="show('three')">Open three: the window below turns dark</button>
+<button type="button" onclick="show('two')">Open two: beside each other</button>
+<button type="button" onclick="show('three')">Open three: the light one hides</button>
+<button type="button" onclick="show('five')">Open five: the dark one alone</button>
+<button type="button" onclick="show('six')">Open six: beside, the light one hides</button>
 <button type="button" onclick="show('four')">Open four: fingers</button>
 <p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p><p>Lines to fill the page.</p>
 </main>
 <script>
 for (const b of [soft, firm]) { let n = 0; const was = b.firstElementChild.textContent; b.onclick = () => { b.firstElementChild.textContent = was + ', pressed ' + ++n } }
-for (const id of ['one', 'two', 'three', 'four']) document.body.insertAdjacentHTML('beforeend', `<dialog id="${id}" class="light${id === 'three' ? ' follow' : ''}" aria-label="List ${id}"><p>A white window, ${id}</p><button type="button" class="go">Go on to ${id}</button><dialog class="dark" ${id === 'one' ? '' : 'tabindex="-1"'} aria-label="Photo ${id}"><div class="bar"><p>1 / 3</p><button type="button">Inside ${id}</button><button type="button" class="out">Leave ${id}</button></div><div class="photo"><div role="img" aria-label="Stripes ${id}"></div></div></dialog></dialog>`)
+for (const id of ['one', 'two', 'three', 'four', 'five', 'six']) document.body.insertAdjacentHTML('beforeend', `<dialog id="${id}" class="light" aria-label="List ${id}"><p>A white window, ${id}</p><button type="button" class="go">Go on to ${id}</button><dialog class="dark" id="${id}-dark" ${id === 'one' ? '' : 'tabindex="-1"'} aria-label="Photo ${id}"><div class="bar"><p>1 / 3</p><button type="button">Inside ${id}</button><button type="button" class="out">Leave ${id}</button></div><div class="photo"><div role="img" aria-label="Stripes ${id}"></div></div></dialog></dialog>`)
+// In two, five and six the dark window isn't part of the light one.
+for (const id of ['two', 'five', 'six']) document.body.append(document.getElementById(id + '-dark'))
 function show(id) {
-  const a = document.getElementById(id), b = a.querySelector('.dark'); a.showModal(); document.documentElement.style.overflow = 'hidden'
-  a.querySelector('.go').onclick = () => { b.showModal(); if (id !== 'one') b.focus() }
-  a.querySelector('.out').onclick = () => { b.close(); a.close(); document.documentElement.style.overflow = '' }
+  const a = document.getElementById(id), b = document.getElementById(id + '-dark'), on = () => { b.showModal(); if (id !== 'one') b.focus() }
+  document.documentElement.style.overflow = 'hidden'; if (id === 'five') on(); else a.showModal()
+  a.querySelector('.go').onclick = on
+  b.querySelector('.out').onclick = () => { b.close(); a.close(); document.documentElement.style.overflow = '' }
 }
 // Two fingers make the photo bigger, and the bar stays where it is.
 const box = document.querySelector('#four .dark'), row = box.querySelector('.photo'), pic = row.firstElementChild, says = box.querySelector('.bar p'); let from = null, k = 1

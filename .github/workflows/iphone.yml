@@ -31,17 +31,18 @@ jobs:
         if: always() && env.UDID
         run: python3 -m http.server 8000 --bind 127.0.0.1 --directory try >/dev/null 2>&1 & ./walk.sh Try || e=1; kill $!; exit ${e:-0}
         timeout-minutes: 15
+      # With [try] in the message of the last commit, only the page in try/ is walked, not the live site.
       # One Mac for all the walks: when GitHub is short of Macs, a job that finds none within 15 minutes is dropped.
       - name: Walk Front
-        if: always() && env.UDID
+        if: always() && env.UDID && !contains(github.event.head_commit.message, '[try]')
         run: ./walk.sh Front
         timeout-minutes: 15
       - name: Walk Photos
-        if: always() && env.UDID
+        if: always() && env.UDID && !contains(github.event.head_commit.message, '[try]')
         run: ./walk.sh Photos
         timeout-minutes: 15
       - name: Walk Pay
-        if: always() && env.UDID
+        if: always() && env.UDID && !contains(github.event.head_commit.message, '[try]')
         run: ./walk.sh Pay
         timeout-minutes: 15
       - uses: actions/upload-artifact@v4

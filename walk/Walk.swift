@@ -103,23 +103,16 @@ final class Walk: XCTestCase {
     /// A small page of its own (try/index.html), to see what Safari does with something before it's on the site.
     func testTry() {
         part = "try"; continueAfterFailure = true; go("/", on: "http://localhost:8000")
-        must(button("Hold these words").waitForExistence(timeout: 60), "the page is there"); pause(2); picture("page")
+        must(button("Hold on").waitForExistence(timeout: 60), "the page is there"); pause(2); picture("page")
         // The first is a plain button, in the second the words can't be selected.
         for words in ["Hold on", "Press on"] {
             if let spot = reach(button(words)) { at(spot.x, spot.y).press(forDuration: 0.9); pause(1); note("a slow press: \(selected == 0 ? "nothing selected" : "a word is selected"), the button now says \(name(button(words)))"); picture(words == "Hold on" ? "hold" : "press") }
             at(wide / 2, 90).tap(); pause(1)
             if let spot = reach(button(words)) { at(spot.x, spot.y).tap(); pause(1); note("a tap: the button now says \(name(button(words)))") }
         }
-        for which in ["one", "two", "three", "four"] {
-            press(button("Open " + which), which); press(button("Go on to " + which), "the dark one"); pause(2); picture("dark-" + which)
-            if which == "one" || which == "four" {
-                let photo = find(.image, "BEGINSWITH", "Stripes " + which)
-                photo.pinch(withScale: 2.5, velocity: 3); pause(1.5); picture("open-" + which); note("after a pinch open the way out is at \(box(button("Leave " + which)).map { "\($0)" } ?? "nowhere")")
-                drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); note("after a drag down it's at \(box(button("Leave " + which)).map { "\($0)" } ?? "nowhere")"); picture("dragged-" + which)
-                find(.any, "BEGINSWITH", "Photo " + which).pinch(withScale: 0.3, velocity: -3); pause(1.5); picture("shut-" + which); note("after a pinch shut it's at \(box(button("Leave " + which)).map { "\($0)" } ?? "nowhere")")
-                if button("Leave " + which).exists == false { go("/", on: "http://localhost:8000"); continue }
-            }
-            press(button("Leave " + which), "leave " + which); pause(1.5)
+        for which in ["one", "two", "three", "five", "six"] {
+            press(button("Open " + which), which); if which != "five" { pause(1.5); picture("light-" + which); press(button("Go on to " + which), "the dark one") }; pause(2); picture("dark-" + which)
+            press(button("Leave " + which), "leave " + which); pause(1.5); picture("left-" + which)
         }
         picture("after"); finish()
     }

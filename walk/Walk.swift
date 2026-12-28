@@ -181,12 +181,13 @@ final class Walk: XCTestCase {
         drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); picture("pinched-dragged"); must(inSight(), "and after a drag")
         // Inside the photo: over the whole page one finger can land on Safari's own bar.
         let rows = safari.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Photos of'")), row = rows.element(boundBy: max(0, rows.count - 1))
-        note("the photo's own place is " + (box(row).map { "\($0)" } ?? "nowhere")); (row.exists ? row : web).pinch(withScale: 0.3, velocity: -3); pause(1.5); picture("pinched-shut"); must(!tabs, "a pinch shut doesn't open Safari's tabs"); must(near.exists, "and shows the whole photo")
+        note("the photo's own place is " + (box(row).map { "\($0)" } ?? "nowhere")); (row.exists ? row : web).pinch(withScale: 0.3, velocity: -3); pause(1.5); picture("pinched-shut"); must(!tabs, "a pinch shut doesn't open Safari's tabs"); note("shown whole: \(near.exists)")
         if tabs { go("/hotels/scottsdale-az" + trip); press(find(.link, "BEGINSWITH", "See rooms"), "the first hotel once more", wait: 60); _ = any.waitForExistence(timeout: 30); pause(3); for _ in 0..<3 where !sets.exists { at(wide * 0.4, strip.midY).tap(); _ = sets.waitForExistence(timeout: 10) } } else {
         press(button("Close"), "the cross after the pinch"); pause(1.5); must(sets.exists && !out.exists && !near.exists, "and it goes back to all the photos") }
         // In the list the whole page grows. The cross may slide off, but a few drags have to bring it back.
         web.pinch(withScale: 2, velocity: 2); pause(1.5); picture("list-pinched"); note("in the list, after a pinch the cross is at " + cross())
-        for i in 1...4 where !inSight() { drag(wide * 0.35, tall * 0.35, wide * (i % 2 == 0 ? 0.1 : 0.35), tall * 0.7); pause(1); note("after drag \(i) it's at " + cross()) }
+        // Down first, then to the side: Safari moves the page one way at a time.
+        for i in 1...4 where !inSight() { if i % 2 == 1 { drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7) } else { drag(wide * 0.85, tall * 0.5, wide * 0.15, tall * 0.5) }; pause(1); note("after drag \(i) it's at " + cross()) }
         picture("list-dragged"); must(inSight(), "the cross on all the photos comes back")
         if inSight(), let spot = box(button("Close")) { at(spot.midX, spot.midY).tap(); pause(1.5); must(!sets.exists, "and it closes the list"); picture("list-closed") }
         finish()

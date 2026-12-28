@@ -3,7 +3,7 @@ name: iPhone
 on:
   push: { branches: [main], paths-ignore: ['**.md'] }
   workflow_dispatch:
-    inputs: { site: { description: Address of the site, default: https://www.goodvacancy.com }, only: { description: 'Empty for everything, [photos] or [try] for just that', default: '' } }
+    inputs: { site: { description: Address of the site, default: https://www.goodvacancy.com }, only: { description: 'Empty for everything, [photos] or [try] for just that', default: '' }, tries: { description: 'How often it was asked for already', default: '1' } }
 permissions: { contents: read }
 env: { TEST_RUNNER_SITE: "${{ inputs.site || 'https://www.goodvacancy.com' }}", TEST_RUNNER_OUT: '${{ github.workspace }}/out' }
 concurrency: { group: iphone, cancel-in-progress: true }
@@ -11,7 +11,10 @@ jobs:
   iphone:
     runs-on: macos-26
     timeout-minutes: 75
+    outputs: { began: '${{ steps.began.outputs.began }}' }
     steps:
+      - id: began
+        run: echo began=yes >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - name: Build the walk
         run: |
@@ -48,3 +51,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: out, retention-days: 7 }
+  # GitHub drops a job that finds no Mac within 15 minutes. This asks again, five times in all.
+  again:
+    needs: iphone
+    if: ${{ !cancelled() && needs.iphone.outputs.began != 'yes' && fromJSON(inputs.tries || '1') < 5 }}
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/iphone.yml/dispatches" -f ref=main -f "inputs[site]=$SITE" -f "inputs[only]=$ONLY" -f "inputs[tries]=$((TRIES + 1))"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ inputs.site || 'https://www.goodvacancy.com' }}
+          ONLY: ${{ contains(format('{0} {1}', github.event.head_commit.message, inputs.only), '[try]') && '[try]' || '' }}${{ contains(format('{0} {1}', github.event.head_commit.message, inputs.only), '[photos]') && '[photos]' || '' }}
+          TRIES: ${{ inputs.tries || '1' }}

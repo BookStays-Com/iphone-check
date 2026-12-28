@@ -171,15 +171,24 @@ final class Walk: XCTestCase {
         press(button("Close"), "the cross on the big photo"); pause(1.5); must(sets.exists && !out.exists && !near.exists, "it goes back to all the photos"); picture("closed")
         press(button("Close"), "the cross on all the photos"); pause(1.5); must(any.exists, "and that goes back to the hotel")
         let was = box(any)?.minY ?? 0; drag(wide / 2, tall * 0.75, wide / 2, tall * 0.4); pause(1); must(abs((box(any)?.minY ?? -999) - was) > 50, "the page can be scrolled again"); picture("hotel-after")
-        // Last, because it can leave the walk stuck: two fingers on a big photo. The cross has to stay in reach.
+        // Last, because it can leave the walk stuck: two fingers on a big photo. The photo grows and the cross stays where it is.
         go("/hotels/scottsdale-az" + trip); press(find(.link, "BEGINSWITH", "See rooms"), "the first hotel again", wait: 60); _ = any.waitForExistence(timeout: 30); pause(3)
-        at(wide * 0.4, strip.midY).tap(); _ = sets.waitForExistence(timeout: 20); pause(1.5); at(wide * 0.5, tall * 0.62).tap(); _ = out.waitForExistence(timeout: 20); pause(1)
-        at(wide * 0.5, tall * 0.5).tap(); _ = near.waitForExistence(timeout: 10); pause(1)
-        let whole = find(.any, "BEGINSWITH", "Photos of"), cross = { self.box(self.button("Close")).map { "\($0)" } ?? "nowhere" }
-        if whole.exists { whole.pinch(withScale: 2, velocity: 2) } else { safari.webViews.firstMatch.pinch(withScale: 2, velocity: 2) }
-        pause(1.5); picture("pinched-open"); note("the cross is at " + cross()); must((box(button("Close"))).map { $0.minX > 0 && $0.maxX <= wide && $0.minY > 0 } ?? false, "the cross stays in sight after a pinch")
-        drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); picture("pinched-dragged"); note("after a drag down the cross is at " + cross())
-        if whole.exists { whole.pinch(withScale: 0.3, velocity: -3) }; pause(1.5); picture("pinched-shut"); note("after a pinch shut the cross is at " + cross())
+        for _ in 0..<3 where !sets.exists { at(wide * 0.4, strip.midY).tap(); _ = sets.waitForExistence(timeout: 10) }
+        pause(1.5)
+        for _ in 0..<3 where !out.exists { at(wide * 0.5, tall * 0.62).tap(); _ = out.waitForExistence(timeout: 10) }
+        must(out.exists, "a photo is open for the pinch"); pause(1); at(wide * 0.5, tall * 0.5).tap(); must(near.waitForExistence(timeout: 10), "and shown whole"); pause(1); picture("pinch-before")
+        let web = safari.webViews.firstMatch, cross = { self.box(self.button("Close")).map { "\($0)" } ?? "nowhere" }
+        let inSight = { self.box(self.button("Close")).map { $0.minX > 0 && $0.maxX <= self.wide && $0.minY > 0 && $0.maxY < self.tall } ?? false }
+        note("before the pinch the cross is at " + cross()); web.pinch(withScale: 2, velocity: 2); pause(1.5); picture("pinched-open"); note("after it, at " + cross())
+        must(inSight(), "the cross stays in sight after a pinch"); must(out.exists, "the pinch made the photo bigger")
+        drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); picture("pinched-dragged"); must(inSight(), "and after a drag")
+        web.pinch(withScale: 0.3, velocity: -3); pause(1.5); picture("pinched-shut"); must(near.exists, "a pinch shut shows the whole photo"); must(inSight(), "with the cross in sight")
+        press(button("Close"), "the cross after the pinch"); pause(1.5); must(sets.exists && !out.exists && !near.exists, "and it goes back to all the photos")
+        // In the list the whole page grows. The cross may slide off, but a few drags have to bring it back.
+        web.pinch(withScale: 2, velocity: 2); pause(1.5); picture("list-pinched"); note("in the list, after a pinch the cross is at " + cross())
+        for i in 1...4 where !inSight() { drag(wide * 0.35, tall * 0.35, wide * (i % 2 == 0 ? 0.1 : 0.35), tall * 0.7); pause(1); note("after drag \(i) it's at " + cross()) }
+        picture("list-dragged"); must(inSight(), "the cross on all the photos comes back")
+        if inSight(), let spot = box(button("Close")) { at(spot.midX, spot.midY).tap(); pause(1.5); must(!sets.exists, "and it closes the list"); picture("list-closed") }
         finish()
     }
 

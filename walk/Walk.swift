@@ -98,29 +98,26 @@ final class Walk: XCTestCase {
     /// Safari's little menu (Copy, Look Up) over a word that got selected.
     var selected: Int { safari.menuItems.count + safari.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Copy", "Look Up", "Select All"])).count }
 
+    /// Safari's own list of open tabs took over: there's no page on the screen then.
+    var tabs: Bool { !safari.webViews.firstMatch.exists }
+
     // MARK: The walks
 
     /// A small page of its own (try/index.html), to see what Safari does with something before it's on the site.
     func testTry() {
         part = "try"; continueAfterFailure = true; go("/", on: "http://localhost:8000")
         must(button("Hold on").waitForExistence(timeout: 60), "the page is there"); pause(2); picture("page")
-        // The first is a plain button, in the second the words can't be selected.
-        for words in ["Hold on", "Press on"] {
-            if let spot = reach(button(words)) { at(spot.x, spot.y).press(forDuration: 0.9); pause(1); note("a slow press: \(selected == 0 ? "nothing selected" : "a word is selected"), the button now says \(name(button(words)))"); picture(words == "Hold on" ? "hold" : "press") }
-            at(wide / 2, 90).tap(); pause(1)
-            if let spot = reach(button(words)) { at(spot.x, spot.y).tap(); pause(1); note("a tap: the button now says \(name(button(words)))") }
-        }
-        for which in ["one", "two", "three", "five", "six"] {
-            press(button("Open " + which), which); if which != "five" { pause(1.5); picture("light-" + which); press(button("Go on to " + which), "the dark one") }; pause(2); picture("dark-" + which)
-            press(button("Leave " + which), "leave " + which); pause(1.5); picture("left-" + which)
-        }
-        for which in ["seven", "eight"] {
-            press(button("Open " + which), which); pause(1.5); let out = { self.box(self.button("Leave " + which)).map { "\($0)" } ?? "nowhere" }
-            find(.image, "BEGINSWITH", "Stripes " + which).pinch(withScale: 2, velocity: 2); pause(1.5); picture("pinched-" + which); note("after a pinch the way out is at " + out())
-            for i in 1...3 { drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); note("after drag \(i) down it's at " + out()) }
-            drag(wide * 0.8, tall * 0.5, wide * 0.2, tall * 0.5); pause(1); note("after a drag to the side it's at " + out()); picture("dragged-" + which)
+        // Two fingers apart, then together, in the photo alone and over the whole page. Safari must not answer with its own list of tabs.
+        for which in ["four", "nine", "ten"] { for place in ["Area", "Page"] {
             go("/", on: "http://localhost:8000"); _ = button("Hold on").waitForExistence(timeout: 30); pause(2)
-        }
+            press(button("Open " + which), which); pause(1); press(button("Go on to " + which), "the photo"); pause(1.5)
+            let area = find(.any, "BEGINSWITH", "Area " + which), target = place == "Area" && area.exists ? area : safari.webViews.firstMatch
+            note("\(which) \(place): the target is at \(box(target).map { "\($0)" } ?? "nowhere")"); if !target.exists { must(false, "it's there"); continue }
+            target.pinch(withScale: 2, velocity: 2); pause(1.5); note("after apart: tabs \(tabs), " + name(find(.staticText, "CONTAINS", "x, page")))
+            if tabs { picture("apart-\(which)-\(place)"); continue }
+            target.pinch(withScale: 0.3, velocity: -3); pause(2); must(!tabs, "\(which) \(place): together doesn't open Safari's tabs"); note("after together: " + name(find(.staticText, "CONTAINS", "x, page"))); picture("together-\(which)-\(place)")
+            go("/", on: "http://localhost:8000"); _ = button("Hold on").waitForExistence(timeout: 30); pause(1); note(name(find(.staticText, "BEGINSWITH", "Last:")))
+        } }
         picture("after"); finish()
     }
 
@@ -182,8 +179,11 @@ final class Walk: XCTestCase {
         note("before the pinch the cross is at " + cross()); web.pinch(withScale: 2, velocity: 2); pause(1.5); picture("pinched-open"); note("after it, at " + cross())
         must(inSight(), "the cross stays in sight after a pinch"); must(out.exists, "the pinch made the photo bigger")
         drag(wide * 0.5, tall * 0.35, wide * 0.5, tall * 0.7); pause(1); picture("pinched-dragged"); must(inSight(), "and after a drag")
-        web.pinch(withScale: 0.3, velocity: -3); pause(1.5); picture("pinched-shut"); must(near.exists, "a pinch shut shows the whole photo"); must(inSight(), "with the cross in sight")
-        press(button("Close"), "the cross after the pinch"); pause(1.5); must(sets.exists && !out.exists && !near.exists, "and it goes back to all the photos")
+        // Inside the photo: over the whole page one finger can land on Safari's own bar.
+        let rows = safari.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Photos of'")), row = rows.element(boundBy: max(0, rows.count - 1))
+        note("the photo's own place is " + (box(row).map { "\($0)" } ?? "nowhere")); (row.exists ? row : web).pinch(withScale: 0.3, velocity: -3); pause(1.5); picture("pinched-shut"); must(!tabs, "a pinch shut doesn't open Safari's tabs"); must(near.exists, "and shows the whole photo")
+        if tabs { go("/hotels/scottsdale-az" + trip); press(find(.link, "BEGINSWITH", "See rooms"), "the first hotel once more", wait: 60); _ = any.waitForExistence(timeout: 30); pause(3); for _ in 0..<3 where !sets.exists { at(wide * 0.4, strip.midY).tap(); _ = sets.waitForExistence(timeout: 10) } } else {
+        press(button("Close"), "the cross after the pinch"); pause(1.5); must(sets.exists && !out.exists && !near.exists, "and it goes back to all the photos") }
         // In the list the whole page grows. The cross may slide off, but a few drags have to bring it back.
         web.pinch(withScale: 2, velocity: 2); pause(1.5); picture("list-pinched"); note("in the list, after a pinch the cross is at " + cross())
         for i in 1...4 where !inSight() { drag(wide * 0.35, tall * 0.35, wide * (i % 2 == 0 ? 0.1 : 0.35), tall * 0.7); pause(1); note("after drag \(i) it's at " + cross()) }
